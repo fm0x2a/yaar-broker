@@ -62,7 +62,16 @@ entry, changing harness is a config change.
 
 ### Using it from another machine
 
-The broker needs Linux, and it's often more useful on a server than on a laptop. MCP over stdio travels well over ssh.
+The broker needs Linux, and it's often more useful on a server than on a laptop. If you don't run a Linux server, a
+Linux virtual machine on Windows or macOS does the same job as a local sandbox. Mind where the agent runs: an agent on
+the host, running as you, can usually read the VM's disk file, and the tokens with it. So keep the agent inside the VM
+too, or keep the VM's disk where the agent's account can't read it.
+
+Running the broker on Windows itself is possible, but we haven't studied it. On most Windows endpoints the user is a
+local administrator, and an administrator can reach every account's secrets, so the user separation the broker rests
+on doesn't hold there.
+
+MCP over stdio travels well over ssh.
 Give a dedicated, unprivileged OS user one key line that can only start the MCP server:
 
 ```
