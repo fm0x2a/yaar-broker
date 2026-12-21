@@ -1,0 +1,63 @@
+# m365-broker: holds Microsoft 365 tokens as its own user. The agent's user
+# reaches it only through the socket, and is checked again there (SO_PEERCRED against [callers]).
+#
+# Install (as root):
+#   * the package is pip-installed into a root-owned venv at /usr/lib/m365-broker/venv, writable by
+#     nobody but root (serve refuses to start from code anyone but root can write);
+#   * a system user for the broker:  useradd --system --no-create-home m365broker
+#   * a group for the callers:       groupadd --system m365broker-clients, with the agent's user in it
+#     (and any other user a configured hook lets in);
+#   * the files layout (README, Files), under /var/lib/m365-broker-files, outside the state directory;
+#   * the config at /etc/m365-broker/config.toml, root:m365broker 0640, in /etc/m365-broker,
+#     root:m365broker 0750 (not ConfigurationDirectory=: systemd keeps that one root's);
+#     then: systemctl enable --now m365-broker.socket
+[Unit]
+Description=Microsoft 365 credential broker for agents
+Requires=m365-broker.socket
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=m365broker
+Group=m365broker
+StateDirectory=m365-broker
+StateDirectoryMode=0700
+ReadWritePaths=/var/lib/m365-broker-files
+# A root-owned venv holding msal and msal-extensions (serve checks it and every import path).
+# -P keeps the working directory off the import path.
+ExecStart=/usr/lib/m365-broker/venv/bin/python -I -m m365_broker.serve /etc/m365-broker/config.toml
+WorkingDirectory=/usr/lib/m365-broker
+UMask=0077
+Restart=on-failure
+# A backstop on memory: no request holds a file's bytes past its own run.
+MemoryMax=2G
+
+# Hardening: the broker needs the network (Graph), its own directories and the files root.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+LimitCORE=0
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

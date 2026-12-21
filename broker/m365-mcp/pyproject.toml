@@ -1,0 +1,20 @@
+[project]
+name = "m365-broker-mcp"
+version = "0.0.1"
+description = "A stdio MCP server that gives an agent the m365-broker's verbs as tools, through the broker's socket only"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+m365-broker-mcp = "m365_broker_mcp.server:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "../m365/src"]
+testpaths = ["tests"]

@@ -1,0 +1,26 @@
+[project]
+name = "m365-broker"
+version = "0.0.1"
+description = "Holds Microsoft 365 tokens as its own OS user and offers fixed Graph verbs to agents running as other users"
+requires-python = ">=3.11"
+dependencies = ["msal>=1.40", "msal-extensions>=1.1"]
+
+[project.scripts]
+# Run these, not python -m: a script's directory (the root-owned venv bin) is first on sys.path,
+# never the working directory
+m365-broker-login = "m365_broker.login:cli"
+m365-broker-install-check = "m365_broker.install_check:cli"
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

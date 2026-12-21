@@ -1,0 +1,33 @@
+# m365-broker config: /etc/m365-broker/config.toml, readable by the broker's user only.
+# Invented example values; use your own tenant and app registration ids.
+
+state_dir = "/var/lib/m365-broker"               # 0711; cache/ (tokens, audit) 0700 and files/ (README: Files)
+socket_path = "/run/m365-broker/broker.sock"     # made by m365-broker.socket
+allow_plaintext_store = false                    # true: no keyring here, store readable only by the broker's user
+default_profile = "work"
+
+[callers]                                        # agent uid -> the profiles (accounts) it may use
+1001 = ["work"]
+
+[profiles.work]
+tenant_id = "00000000-0000-4000-8000-000000000001"
+client_id = "00000000-0000-4000-8000-000000000002"
+login_hint = "assistant@example.com"
+# remember = true   # keep this profile's sign-in on disk across restarts; default false: memory only
+# The confidential client's certificate, made by the install script (only the .pem is uploaded to the app).
+# cert_file = "/etc/m365-broker/broker-cert.pem"
+# key_file = "/etc/m365-broker/broker-cert.key"   # root:m365broker 0640
+# The delegated scopes to sign in with. The profile can use every verb these allow and nothing else,
+# so grant the least you need; Sites.Selected limits files to the sites an admin grants the app.
+scopes = ["User.Read", "Mail.ReadWrite", "Sites.Selected", "Chat.Read"]
+
+# Teams change notifications (README "Teams change notifications"). Root's config only: no verb makes a subscription.
+# [notifications]
+# url = "https://hooks.example.org/msgraph"
+# lifecycle_url = "https://hooks.example.org/msgraph/lifecycle"
+# client_state_file = "/etc/m365-broker/notify-client-state"   # install.sh --notify makes it
+# receiver_uids = [1500]
+# [[notifications.watch]]
+# name = "ops"
+# profile = "work"
+# chat_id = "19:...@thread.v2"

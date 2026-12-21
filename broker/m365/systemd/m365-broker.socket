@@ -1,0 +1,16 @@
+# The broker's socket, created by systemd before the broker runs, so no process can pre-create the
+# path. The directory is 0755 so callers can reach the socket; the socket's
+# own mode and group decide who can connect, and the broker checks each caller's uid again at accept.
+[Unit]
+Description=Microsoft 365 credential broker socket
+
+[Socket]
+ListenStream=/run/m365-broker/broker.sock
+SocketUser=m365broker
+SocketGroup=m365broker-clients
+SocketMode=0660
+DirectoryMode=0755
+Accept=no
+
+[Install]
+WantedBy=sockets.target
