@@ -67,11 +67,13 @@ so no other local user can add a key. Then the client's MCP entry is just ssh:
 ```json
 { "mcpServers": { "m365": {
     "command": "ssh",
-    "args": ["-i", "<key>", "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=yes", "-o", "BatchMode=yes", "-T",
+    "args": ["-i", "<key>", "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=yes", "-o", "BatchMode=yes",
+             "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=4", "-T",
              "<caller-user>@<broker-host>"] } } }
 ```
 
-On Windows, use `C:\Windows\System32\OpenSSH\ssh.exe` and keep the key in the Windows ssh-agent service (it's disabled by
+The two `ServerAlive` options make a dropped network show up within about two minutes, so the client sees the server
+has gone instead of hanging. On Windows, use `C:\Windows\System32\OpenSSH\ssh.exe` and keep the key in the Windows ssh-agent service (it's disabled by
 default: `Set-Service ssh-agent -StartupType Automatic`). The laptop holds an ssh key, never a Microsoft token, so a
 lost laptop loses no Graph access once you delete its key line.
 
