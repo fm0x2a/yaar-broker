@@ -24,8 +24,10 @@ verbs, never tokens.
 
 ## Sends and your harness
 
-The broker allows what the account's Microsoft scopes allow; confirmation before a send comes from
-your harness, and is exactly as strong as the harness. For Hermes, register the broker's MCP server
+The broker allows what the account's Microsoft scopes allow. It never asks for a person's yes itself, so
+**autonomous sending is allowed**: grant the write scopes (see "Setting up the app registration") and let the
+harness run those tools without a prompt. When you do want confirmation before a send, it comes from your harness,
+and is exactly as strong as the harness. For Hermes, register the broker's MCP server
 with `trust: untrusted`, which makes every tool call wait for a person's yes in Hermes's own prompt.
 Know its limits: every call prompts, reads included; choosing "Always" for a tool stops the prompt
 for that tool for good; and turning Hermes's prompts off (its off and yolo modes) skips it.

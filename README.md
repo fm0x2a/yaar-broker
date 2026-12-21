@@ -81,12 +81,32 @@ lost laptop loses no Graph access once you delete its key line.
 ### Harness entries
 
 - **Claude Desktop / Claude Code:** an `mcpServers` entry as above, or `"command": "m365-broker-mcp"` on the broker host.
-  When asked to approve a tool, choose **Allow once**. "Always allow" removes the one check between text in an email and
-  the agent's next call.
+  For supervised use, choose **Allow once** when asked to approve a tool. "Always allow" removes the one check between
+  text in an email and the agent's next call; choose it on purpose, for autonomous use (below).
 - **Hermes Agent:** `mcp_servers: { m365: { command: m365-broker-mcp, trust: untrusted } }`. `untrusted` makes every call
   wait for a yes. "Always", `/yolo` and `approvals.mode: off` all skip it.
 - **Don't load it in an agent other people can message** (a Telegram, Slack or Teams bot, a shared channel). Anyone who
   can prompt that agent can read the mailbox.
+
+### Autonomous sending: allowed, if you want it
+
+Sending without a person's yes is allowed. The broker doesn't require approval: a write runs when the profile's
+permissions allow it, so unattended automation is a configuration choice, not a code change. To let an agent send email
+(or post to Teams, or upload files) on its own:
+
+1. **Permissions:** add the write permissions to the app registration and to the profile's `scopes`: `Mail.Send` for
+   mail, `ChatMessage.Send` / `ChannelMessage.Send` for Teams, `Sites.ReadWrite.All` or `Sites.Selected` with write for
+   files. See [Setting up the app registration](broker/m365/README.md#setting-up-the-app-registration) for the
+   steps and the full table of permissions by use case.
+2. **Harness:** let those tools run without a prompt: "Always allow" in Claude Desktop or Claude Code, or no
+   `trust: untrusted` in Hermes.
+3. **Narrow it** if you can: grant only the write permissions the job needs, and use a request hook (`[extension]` in
+   the broker's config) to refuse what the job shouldn't do, such as recipients outside your domain.
+
+Know what you're accepting. With read and send in one profile and no prompt, an email the agent reads can ask it to
+send one, and nothing but the agent's own judgment and your hook stands in the way. The audit log records every send:
+who, which verb and the outcome, never the content. And the rule above matters more here: never give an autonomous sender to an agent other
+people can message.
 
 ## Patterns for agents on Microsoft Graph
 
