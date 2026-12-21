@@ -1,9 +1,13 @@
-# m365-broker: keep Microsoft 365 tokens out of your AI agent's reach
+# yaar-broker: keep service credentials out of your AI agent's reach
+
+Credential brokers for AI agents. **Microsoft 365 is the first** (`broker/m365`); each further service is another
+broker beside it, built to the same pattern: its own OS user, a socket checked by kernel identity, named verbs and a
+content-free audit log.
 
 An agent that holds an OAuth token can do anything the token allows, and so can anything that steers the agent.
 Steering includes a prompt injection hidden in an email it reads. This repo shows a different shape: **the agent asks;
-a broker it can't impersonate holds the token, decides, acts and logs.** It does this for Microsoft 365 through
-Microsoft Graph, but the pattern isn't specific to Microsoft. If you can do it for one service, you can do it for any.
+a broker it can't impersonate holds the token, decides, acts and logs.** The first broker here does this for
+Microsoft 365 through Microsoft Graph, but the pattern isn't specific to Microsoft. If you can do it for one service, you can do it for any.
 
 It started as an answer to a fair objection: "I can see how to lock down an agent's Google access, but not Microsoft's."
 A bearer token handed to an agent carries the same risk whichever company issued it. What helps is keeping the token
@@ -16,7 +20,7 @@ It is a worked example and a conversation starter, not a product. Read it, borro
 
 | Folder | What it is |
 |---|---|
-| `broker/m365/` | **The broker.** A small Python service that runs as its own OS user. It holds a person's delegated Microsoft 365 tokens and offers a fixed set of Graph *verbs* (search mail, read a chat, list a folder and so on) over a Unix socket. The README there lists each guarantee and the test that fails if it breaks. |
+| `broker/m365/` | **The Microsoft 365 broker** (`m365-broker`). A small Python service that runs as its own OS user. It holds a person's delegated Microsoft 365 tokens and offers a fixed set of Graph *verbs* (search mail, read a chat, list a folder and so on) over a Unix socket. The README there lists each guarantee and the test that fails if it breaks. |
 | `broker/m365-mcp/` | **The MCP server** (`m365-broker-mcp`): a thin adapter that turns the broker's verbs into MCP tools. Any MCP client that can start a local server can use it, including Claude Desktop, Claude Code and Hermes Agent. |
 | `broker/m365-skill/` | **A skill** (`SKILL.md` plus references) that teaches an agent how to use the tools well: how to write searches, how Teams audiences work, and how to treat what other people wrote. Hermes Agent has no Microsoft 365 support of its own, so this is offered mostly for Hermes users, but any skill-aware harness can load it. |
 | `client/mcp-relay/` | **A reconnecting relay** for MCP over ssh. It goes between the client and ssh, restarts ssh after a network drop and replays the MCP handshake. A call in progress when the line drops is answered "outcome unknown" and never resent. Go, standard library only. |
@@ -245,7 +249,7 @@ an agent resolve arbitrary links at run time.
 - **Another Graph service** (Calendar, Planner, OneNote and so on) is a new verb: its delegated scope in the profile's verb
   table, a function in `actions.py`, a tool in `broker/m365-mcp`, a line in the skill, and a test that a profile without the
   scope never reaches Graph. Keep verbs narrow, one operation each.
-- **Another provider** (Google Workspace, Slack, a CRM) is the same shape: a broker user that holds the credential, a
+- **Another provider** (Google Workspace, Slack, a CRM) is a new broker under `broker/<service>`, in the same shape: a broker user that holds the credential, a
   socket checked by kernel identity, named verbs, content-free audit and an MCP adapter. Only the token store and the
   verb list change.
 - **Per-call policy** goes in a request hook (`[extension] factory = "module:function"`, loaded from the broker's own
