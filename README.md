@@ -19,6 +19,7 @@ It is a worked example and a conversation starter, not a product. Read it, borro
 | `broker/m365/` | **The broker.** A small Python service that runs as its own OS user. It holds a person's delegated Microsoft 365 tokens and offers a fixed set of Graph *verbs* (search mail, read a chat, list a folder and so on) over a Unix socket. The README there lists each guarantee and the test that fails if it breaks. |
 | `broker/m365-mcp/` | **The MCP server** (`m365-broker-mcp`): a thin adapter that turns the broker's verbs into MCP tools. Any MCP client that can start a local server can use it, including Claude Desktop, Claude Code and Hermes Agent. |
 | `broker/m365-skill/` | **A skill** (`SKILL.md` plus references) that teaches an agent how to use the tools well: how to write searches, how Teams audiences work, and how to treat what other people wrote. Hermes Agent has no Microsoft 365 support of its own, so this is offered mostly for Hermes users, but any skill-aware harness can load it. |
+| `client/mcp-relay/` | **A reconnecting relay** for MCP over ssh. It goes between the client and ssh, restarts ssh after a network drop and replays the MCP handshake. A call in progress when the line drops is answered "outcome unknown" and never resent. Go, standard library only. |
 
 ## The pattern
 
@@ -73,7 +74,7 @@ so no other local user can add a key. Then the client's MCP entry is just ssh:
 ```
 
 The two `ServerAlive` options make a dropped network show up within about two minutes, so the client sees the server
-has gone instead of hanging. On Windows, use `C:\Windows\System32\OpenSSH\ssh.exe` and keep the key in the Windows ssh-agent service (it's disabled by
+has gone instead of hanging. To have it come back on its own as well, put `client/mcp-relay` in front of ssh. On Windows, use `C:\Windows\System32\OpenSSH\ssh.exe` and keep the key in the Windows ssh-agent service (it's disabled by
 default: `Set-Service ssh-agent -StartupType Automatic`). The laptop holds an ssh key, never a Microsoft token, so a
 lost laptop loses no Graph access once you delete its key line.
 
