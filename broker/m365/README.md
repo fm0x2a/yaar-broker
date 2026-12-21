@@ -72,6 +72,76 @@ file with another link, or owned by anyone else, is refused. Set `fs.protected_h
 `kernel.yama.ptrace_scope >= 1`. The broker checks all of this at start and refuses to run if any is
 wrong.
 
+## Setting up the app registration
+
+The broker signs in as a person (delegated permissions) through an app registration in your Microsoft Entra tenant. You
+need someone who can create app registrations and, for some permissions or tenants, grant admin consent.
+
+### Steps
+
+1. **Register the app.** In the Entra admin center, go to *App registrations* → *New registration*. Choose
+   "Accounts in this organizational directory only" (single tenant). Note the **Application (client) ID** and the
+   **Directory (tenant) ID**; they go in the profile as `client_id` and `tenant_id`.
+2. **Redirect URI.** Under *Authentication*, add a **Web** platform with the redirect URI `http://localhost`. Leave
+   "Allow public client flows" **off**: the broker is a confidential client and never uses device code.
+3. **Certificate.** Run the install script on the broker's host. It makes the key there and prints the certificate's
+   thumbprint. Under *Certificates & secrets* → *Certificates*, upload `broker-cert.pem` and check the thumbprint
+   matches. Don't add a client secret. A newly uploaded certificate can take a few minutes before sign-ins accept it.
+4. **API permissions.** Under *API permissions* → *Add a permission* → *Microsoft Graph* → **Delegated
+   permissions**, add the permissions for the actions you want (table below). Don't add application permissions:
+   the broker never uses them.
+5. **Consent.** Of the permissions here, only `ChannelMessage.Read.All` always needs an admin's consent. Many tenants
+   turn user consent off, though, and then an admin grants consent for all of them: *Grant admin consent for
+   <tenant>*. Admin consent covers every user in the tenant; the profile's own `scopes` list is what limits each
+   broker profile.
+6. **The profile.** List the same delegated permissions in the profile's `scopes` in `/etc/m365-broker/config.toml`,
+   or fewer. The profile can use exactly the actions its scopes allow. Don't list `offline_access`, `openid` or
+   `profile`: MSAL adds those itself, and refuses them if listed.
+7. **Sign in** as below. After adding a permission, sign the profile in again so its tokens carry the new scope.
+
+### Permissions by use case
+
+The actions and the scopes each one accepts, from the broker's verb table (`src/m365_broker/verbs.py`). Any one
+listed set is enough.
+
+| Use case | Action | Delegated permission(s) | Writes |
+|---|---|---|---|
+| Identity | whoami | `User.Read` | |
+| Mail | mail.search, mail.read | `Mail.Read` or `Mail.ReadWrite` | |
+| | mail.draft | `Mail.ReadWrite` | yes |
+| | mail.send | `Mail.Send` | yes |
+| | mail.reply | `Mail.Send` + `Mail.ReadWrite` | yes |
+| Teams chats | teams.chats | `Chat.ReadBasic`, `Chat.Read` or `Chat.ReadWrite` | |
+| | teams.read | `Chat.Read` or `Chat.ReadWrite` | |
+| | teams.send | `ChatMessage.Send` or `Chat.ReadWrite` | yes |
+| Teams channels | teams.teams | `Team.ReadBasic.All` | |
+| | teams.channels | `Channel.ReadBasic.All` | |
+| | teams.channel_read | `ChannelMessage.Read.All` (admin consent) | |
+| | teams.channel_post | `ChannelMessage.Send` | yes |
+| SharePoint / OneDrive | files.sites | `Sites.Read.All` or `Sites.ReadWrite.All` | |
+| | files.search, files.list, files.read, files.get | `Sites.Selected`, `Sites.Read.All` or `Sites.ReadWrite.All` | |
+| | files.put | `Sites.Selected` or `Sites.ReadWrite.All` | yes |
+
+**Common sets:**
+
+- **Read only:** `User.Read`, `Mail.Read`, `Chat.Read`, `Team.ReadBasic.All`, `Channel.ReadBasic.All`,
+  `ChannelMessage.Read.All`, `Sites.Selected`.
+- **Read and write:** the read-only set, plus `Mail.ReadWrite`, `Mail.Send`, `ChatMessage.Send` and
+  `ChannelMessage.Send`. For files, either `Sites.Selected` with *write* granted on the sites, or `Sites.ReadWrite.All`.
+
+**About files:**
+
+- `Sites.Selected` (delegated) reaches only the sites an admin has granted to the app. A person still sees only what
+  they could open themselves.
+- The grant is made per site through Graph (`POST /sites/{site-id}/permissions`, naming the app, with `read` or
+  `write`) by someone with the rights to do it. Keep that admin step out of the agent's tools.
+- With `Sites.Selected` alone, `files.sites` isn't available: it needs a tenant-wide `Sites.*.All` scope to list
+  sites. Give the agent the site ids instead.
+
+**Start narrow.** Each extra permission is another action a steered agent can take. Reading and sending in one
+profile is the risky pair: text from outside reaches an agent that can send (see Notes). If an agent doesn't need to
+send, leave out `Mail.Send`, `ChatMessage.Send`, `ChannelMessage.Send` and the `*.ReadWrite*` scopes.
+
 ## Install checks (as root)
 
     sudo /usr/lib/m365-broker/venv/bin/m365-broker-install-check /etc/m365-broker/config.toml
