@@ -110,21 +110,22 @@ lost laptop loses no Graph access once you delete its key line.
 
 ### Autonomous sending: allowed, if you want it
 
-Sending without a person's yes is allowed. The broker doesn't require approval: a write runs when the profile's
-permissions allow it, so unattended automation is a configuration choice, not a code change. To let an agent send email
-(or post to Teams, or upload files) on its own:
+Sending without a person's yes is allowed. The broker doesn't require approval: unattended automation is a
+configuration choice, not a code change. Writes are off until you turn them on, verb by verb, so to let an agent send
+email (or post to Teams, or upload files) on its own:
 
 1. **Permissions:** add the write permissions to the app registration and to the profile's `scopes`: `Mail.Send` for
    mail, `ChatMessage.Send` / `ChannelMessage.Send` for Teams, `Sites.ReadWrite.All` or `Sites.Selected` with write for
    files. See [Setting up the app registration](broker/m365/README.md#setting-up-the-app-registration) for the
    steps and the full table of permissions by use case.
-2. **Harness:** let those tools run without a prompt: "Always allow" in Claude Desktop or Claude Code, or no
+2. **Write limits:** opt each write verb in under `[profiles.<name>.writes]` in the broker's config, saying where it may
+   go (recipients, chats, channels, sites) and how many an hour. Without an entry the verb is refused, whatever the
+   permissions allow. See [Write limits](broker/m365/README.md#write-limits).
+3. **Harness:** let those tools run without a prompt: "Always allow" in Claude Desktop or Claude Code, or no
    `trust: untrusted` in Hermes.
-3. **Narrow it** if you can: grant only the write permissions the job needs, and use a request hook (`[extension]` in
-   the broker's config) to refuse what the job shouldn't do, such as recipients outside your domain.
 
 Know what you're accepting. With read and send in one profile and no prompt, an email the agent reads can ask it to
-send one, and nothing but the agent's own judgment and your hook stands in the way. The audit log records every send:
+send one, and nothing but the agent's own judgment and your write limits stand in the way. The audit log records every send:
 who, which verb and the outcome, never the content. And the rule above matters more here: never give an autonomous sender to an agent other
 people can message.
 

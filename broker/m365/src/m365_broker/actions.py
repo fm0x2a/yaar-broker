@@ -31,12 +31,19 @@ _EMAIL = re.compile(r"^[^@\s<>\"',;]{1,64}@[A-Za-z0-9.\-]{1,253}$")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
+def _any_recipients(addresses: list) -> list:
+    return addresses
+
+
 @dataclass(frozen=True)
 class Ctx:
     profile: Profile
     graph: GraphClient
     files: Confinement
     caller_uid: int
+    # The profile's write limits on recipients (writes.check_recipients), for a verb that learns its
+    # recipients only when it runs: mail.reply. It returns the canonical addresses or refuses.
+    vet_recipients: Callable[[list], list] = _any_recipients
 
 
 @dataclass(frozen=True)
@@ -220,7 +227,9 @@ def mail_send(ctx: Ctx, args: dict) -> Plan:
     def run():
         ctx.graph.call("POST", "/me/sendMail", _scopes("mail.send", ctx), json_body={"message": msg, "saveToSentItems": True})
         return {"sent": True}
-    return Plan(run, _details(msg), {"recipients": len(msg["toRecipients"]) + len(msg["ccRecipients"])})
+    details = _details(msg)
+    return Plan(run, details, {"recipients": len(msg["toRecipients"]) + len(msg["ccRecipients"]),
+                               "to": ",".join(details["to"] + details["cc"])})
 
 
 def mail_reply(ctx: Ctx, args: dict) -> Plan:
@@ -230,14 +239,29 @@ def mail_reply(ctx: Ctx, args: dict) -> Plan:
     reply_all = args.get("reply_all") is True
     scopes = _scopes("mail.reply", ctx)
 
+    targets: dict[str, object] = {"message": mid[-24:]}
+
     def run():
         d = ctx.graph.call("POST", f"/me/messages/{mid}/{'createReplyAll' if reply_all else 'createReply'}", scopes, json_body={}).json()
         did = quote(d["id"], safe="")
+        targets["draft"] = d["id"][-24:]
+        # Outlook chose the recipients: judge the draft it built before anything is sent (write limits).
+        built = [_addr(r) for key in ("toRecipients", "ccRecipients", "bccRecipients") for r in d.get(key) or []]
+        try:
+            if not built:
+                raise Refusal("writes.recipient", "the reply draft Outlook built has no recipients the broker can read",
+                              "draft the reply with mail.draft and let a person send it")
+            targets["to"] = ",".join(ctx.vet_recipients(built))
+        except Refusal as refused:
+            try:
+                ctx.graph.call("DELETE", f"/me/messages/{did}", scopes)     # nothing is left behind in Drafts
+            except Exception:
+                refused.next_step += "; the unsent reply draft couldn't be deleted, so a person removes it from Drafts"
+            raise refused
         ctx.graph.call("PATCH", f"/me/messages/{did}", scopes, json_body={"body": {"contentType": "Text", "content": body}})
         ctx.graph.call("POST", f"/me/messages/{did}/send", scopes)
         return {"sent": True, "reply_all": reply_all}
-    return Plan(run, {"message_id": mid, "reply_all": reply_all, "body": body, "body_type": "text"},
-                {"message": mid[-24:]})
+    return Plan(run, {"message_id": mid, "reply_all": reply_all, "body": body, "body_type": "text"}, targets)
 
 
 # ----------------------------------------------------------------------------- SharePoint and OneDrive

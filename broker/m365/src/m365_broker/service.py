@@ -17,6 +17,7 @@ import sys
 from dataclasses import dataclass, field
 from typing import Callable, Mapping, Protocol
 
+from . import writes
 from .actions import PLANNERS, Ctx
 from .verbs import VERBS
 from .audit import AuditLog
@@ -47,6 +48,8 @@ HookVerb = Callable[[dict, Peer], "tuple[object, dict, str]"]     # (args, peer)
 
 
 class Hook(Protocol):
+    # Optional: decides_writes = True means the hook judges write verbs itself for profiles with no
+    # writes table (see writes.py); without it, such a profile runs no write verb.
     def uids(self) -> frozenset[int]: ...
     def verbs(self) -> Mapping[str, HookVerb]: ...
     def around(self, call: Call, proceed: Callable[[], object]) -> object: ...
@@ -77,6 +80,7 @@ class Broker:
     signin: "SignInDesk | None" = None
     sleep: Callable[[float], None] | None = None
     clock: Callable[[], float] | None = None
+    rates: "writes.RateBook | None" = None    # write limits' hourly count (writes.py), made on first write
 
     @property
     def allowed_uids(self) -> frozenset[int]:
@@ -146,11 +150,24 @@ class Broker:
         if verb not in PLANNERS:
             raise Refusal("input.verb", f"no verb {verb!r}", f"the verbs are {', '.join(sorted(PLANNERS))}")
         profile.verb_scopes(verb)                       # refuses a verb the profile's scopes don't allow
+        # Write limits: no entry, no write (writes.off). The one exception: a profile with no writes table at all,
+        # under a deployment hook that declares it decides writes itself (decides_writes = True), is the hook's to
+        # judge; with a table, both the table and the hook must allow.
+        hook_decides = not profile.writes and getattr(self.hook, "decides_writes", False) is True
+        rule = writes.rule_for(profile, verb) if writes.is_write(verb) and not hook_decides else None
         graph = self._graph(profile)
-        plan = PLANNERS[verb](Ctx(profile, graph, self.files, peer.uid), args)
+        ctx = Ctx(profile, graph, self.files, peer.uid)
+        if rule is not None:
+            ctx = Ctx(profile, graph, self.files, peer.uid,
+                      vet_recipients=lambda addresses: writes.check_recipients(rule, profile.name, addresses))
+        plan = PLANNERS[verb](ctx, args)
+        if rule is not None:
+            writes.check_plan(rule, profile.name, args, plan.details)    # recipients, chat, site, size
 
         def starting() -> None:
             graph.start_budget()        # every run, the service's or a hook's own, starts here
+            if rule is not None:
+                self._rates().charge(profile.name, rule)                 # writes.rate, counted on disk
             if VERBS[verb].writes:
                 try:
                     self.audit.record(caller_uid=peer.uid, profile=profile.name, verb=verb, outcome="starting",
@@ -165,6 +182,12 @@ class Broker:
         call = Call(peer.uid, profile, verb, args, plan.details, graph, starting=starting)
         result = self.hook.around(call, run)
         return result, {**plan.targets, **call.notes}, call.outcome[0]
+
+    def _rates(self) -> "writes.RateBook":
+        if self.rates is None:
+            # wall-clock time, never self.clock (a monotonic budget clock that restarts with the process)
+            self.rates = writes.RateBook(self.config.cache_dir / "write-rates.json")
+        return self.rates
 
     def _graph(self, profile: Profile) -> GraphClient:
         return GraphClient(self.transport, lambda scopes: self.custody.token(profile, scopes),

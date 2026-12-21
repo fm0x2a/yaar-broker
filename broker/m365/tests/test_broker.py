@@ -66,18 +66,29 @@ class MemoryFiles:
 ALL_SCOPES = ["User.Read", "Mail.ReadWrite", "Mail.Send", "Sites.ReadWrite.All", "Chat.ReadWrite", "ChatMessage.Send"]
 
 
-def make_config(tmp_path, scopes=None, **extra):
+def _open_writes(scopes):
+    """Every write verb the scopes allow, to any destination, with a cap no test reaches: the tests
+    that aren't about write limits run as before. Tests of the limits pass their own table."""
+    from m365_broker.verbs import VERBS
+    granted = frozenset(scopes)
+    entries = {"mail.draft": {}, "mail.send": {"to": ["*"]}, "mail.reply": {"to": ["*"]}, "teams.send": {"chats": ["*"]},
+               "teams.channel_post": {"channels": ["*"]}, "files.put": {"sites": ["*"]}}
+    return {v: {**e, "max_per_hour": 10_000} for v, e in entries.items() if VERBS[v].scopes_for(granted) is not None}
+
+
+def make_config(tmp_path, scopes=None, writes=None, **extra):
     raw = {"state_dir": str(tmp_path / "state"), "files_root": str(tmp_path / "files"),
            "callers": {"1001": ["work"], "1002": ["other"]},
-           "profiles": {"work": {"tenant_id": TENANT, "client_id": APP, "scopes": scopes or ALL_SCOPES},
+           "profiles": {"work": {"tenant_id": TENANT, "client_id": APP, "scopes": scopes or ALL_SCOPES,
+                                 **({"writes": writes} if writes is not None else {"writes": _open_writes(scopes or ALL_SCOPES)})},
                         "other": {"tenant_id": TENANT, "client_id": APP, "scopes": ["User.Read"]}}, **extra}
-    (tmp_path / "state").mkdir(exist_ok=True)
+    (tmp_path / "state" / "cache").mkdir(parents=True, exist_ok=True)
     return B.parse_config(raw, config_path=tmp_path / "etc" / "config.toml")
 
 
-def make_broker(tmp_path, *answers, scopes=None, files=None, hook=None):
+def make_broker(tmp_path, *answers, scopes=None, files=None, hook=None, writes=None):
     t = FakeTransport(*answers)
-    br = B.Broker(config=make_config(tmp_path, scopes), custody=FakeCustody(), transport=t, files=files or MemoryFiles(),
+    br = B.Broker(config=make_config(tmp_path, scopes, writes), custody=FakeCustody(), transport=t, files=files or MemoryFiles(),
                   audit=audit.AuditLog(tmp_path / "state" / "audit.jsonl"), hook=hook or B.NoHook(), sleep=lambda s: None)
     return br, t
 

@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .errors import Refusal
 from .verbs import VERBS
+from .writes import WriteRule, parse_writes
 
 _PROFILE_NAME = re.compile(r"[a-z0-9_-]{1,32}")
 _GUID_OR_DOMAIN = re.compile(r"[A-Za-z0-9.\-]{1,253}")
@@ -35,6 +36,7 @@ class Profile:
     cert_file: Path = DEFAULT_CERT     # the confidential client's certificate; per profile, one per app
     key_file: Path = DEFAULT_KEY
     remember: bool = False             # keep its sign-in on disk across restarts (default off)
+    writes: tuple[tuple[str, WriteRule], ...] = ()   # write limits (writes.py): no entry, no write verb
 
     def verb_scopes(self, verb: str) -> tuple[str, ...]:
         needs = VERBS[verb].scopes_for(self.scopes)
@@ -99,8 +101,10 @@ def _profile(name: str, raw: dict) -> Profile:
     remember = raw.get("remember", False)
     if not isinstance(remember, bool):
         raise ValueError(f"profile {name}: remember is true or false")
+    granted = frozenset(scopes)
+    writes = parse_writes(name, raw.get("writes"), lambda verb: VERBS[verb].scopes_for(granted) is not None)
     profile = Profile(name=name, tenant_id=str(raw["tenant_id"]), client_id=str(raw["client_id"]),
-                      scopes=frozenset(scopes), login_hint=str(raw.get("login_hint", "")), remember=remember, **files)
+                      scopes=granted, login_hint=str(raw.get("login_hint", "")), remember=remember, writes=writes, **files)
     if not profile.verbs:
         raise ValueError(f"profile {name}: scopes {sorted(scopes)} satisfy no verb")
     return profile

@@ -20,13 +20,15 @@ verbs, never tokens.
 | Code that holds the tokens is root's | `serve.code_writers` (package and venv) | `test_the_broker_refuses_code_that_anyone_but_root_can_change` |
 | The OS settings and the files layout are right before it starts | `preflight.py` | `test_preflight_names_each_bad_setting_and_layout_fault` |
 | No agent uid reaches the broker's user (groups, sudo, writable start-up files) | `install_check.py`, run as root at install | `test_any_sudo_rule_for_an_agent_fails_the_install` |
+| A profile runs a write verb only if root's config opts it in, within its limits (recipients, ids, size, hourly count) | `writes.py` | `test_a_profile_without_a_writes_table_runs_no_write_verb_whatever_its_scopes`, `test_mail_send_goes_only_to_allowed_recipients`, `test_a_reply_outlook_addresses_outside_the_limits_is_deleted_unsent`, `test_the_hourly_cap_refuses_and_survives_a_restart` |
 | No content in the audit log | `audit.py` | `test_an_allowed_verb_calls_graph_with_the_brokers_token_and_audits_without_content` |
 
 ## Sends and your harness
 
-The broker allows what the account's Microsoft scopes allow. It never asks for a person's yes itself, so
-**autonomous sending is allowed**: grant the write scopes (see "Setting up the app registration") and let the
-harness run those tools without a prompt. When you do want confirmation before a send, it comes from your harness,
+The broker allows what the account's Microsoft scopes allow, and a write only within the profile's write limits
+(below). It never asks for a person's yes itself, so **autonomous sending is allowed**: grant the write scopes (see
+"Setting up the app registration"), opt the write verbs in under "Write limits", and let the harness run those tools
+without a prompt. When you do want confirmation before a send, it comes from your harness,
 and is exactly as strong as the harness. For Hermes, register the broker's MCP server
 with `trust: untrusted`, which makes every tool call wait for a person's yes in Hermes's own prompt.
 Know its limits: every call prompts, reads included; choosing "Always" for a tool stops the prompt
@@ -49,6 +51,46 @@ Least privilege comes from what you grant the app registration: fewer delegated 
 `Sites.Selected` for files. A deployment can add a request hook (`[extension] factory =
 "module:function"`, loaded from the broker's own root-owned venv) that sees each call before it runs
 and may refuse it.
+
+## Write limits
+
+A profile runs **no write verb** (mail.draft, mail.send, mail.reply, teams.send, teams.channel_post, files.put) unless
+root's config opts it in, verb by verb, under `[profiles.<name>.writes]`. Granting `Mail.Send` in Entra isn't enough by
+itself. Each entry says where that write may go and how often:
+
+```toml
+[profiles.work.writes]
+"mail.draft"         = {}                                                # drafts aren't sent; a person sends them
+"mail.send"          = { to = ["*@example.com", "partner@example.org"], max_per_hour = 20 }
+"mail.reply"         = { to = ["*@example.com"] }
+"teams.send"         = { chats = ["19:abc…@thread.v2"] }
+"teams.channel_post" = { channels = ["<team-id>/<channel-id>"], max_per_hour = 10 }
+"files.put"          = { sites = ["<site-id>"], max_bytes = 52428800 }
+```
+
+- **Recipients** (`to`) are exact addresses, `*@domain` (that domain only, not its subdomains) or `"*"` (anyone). They
+  apply to to and cc; bcc is refused. An address must be a plain ASCII addr-spec: no display name, quotes, comments,
+  second @ or trailing dot. List an international domain in its punycode form. One recipient outside the list refuses
+  the whole send.
+- **mail.reply** is judged on the reply draft Outlook builds, with the recipients Outlook chose. If they're outside the
+  list, the draft is deleted and nothing is sent.
+- **Chats, channels and sites** are ids, or `"*"`. A channel is `"<team-id>/<channel-id>"`.
+- **`max_per_hour`** (default 20) counts each verb's writes in the last hour, on disk in the broker's cache
+  (`write-rates.json`, 0600), so a restart doesn't reset it. A damaged count file refuses writes until a person removes
+  it.
+- Outside its limits a write is refused (`writes.off`, `writes.recipient`, `writes.chat`, `writes.site`,
+  `writes.size`, `writes.rate`), with the config line to change. The broker only refuses; nothing waits on a person.
+- A send's audit line carries its recipients; never its subject or body.
+- A request hook, if there is one, runs after these checks. Both must allow. A hook that declares
+  `decides_writes = True` judges write verbs itself for a profile with no `writes` table; without that, such a
+  profile runs no write verb.
+
+**Running unattended.** With limits set, the harness may run the write tools without a prompt. Then these limits are
+what stand between a hostile message and an outgoing one, so set them with that in mind:
+- never use `"*"` recipients on a profile whose agent reads mail, chats or files other people wrote;
+- every allowed external domain is a destination an attacker can reach by steering the agent;
+- a Teams channel with guests, or a shared channel, reaches people outside your organisation;
+- where the job allows, keep reading and sending in separate profiles (separate callers).
 
 ## Files
 

@@ -20,6 +20,10 @@ login_hint = "assistant@example.com"
 # The delegated scopes to sign in with. The profile can use every verb these allow and nothing else,
 # so grant the least you need; Sites.Selected limits files to the sites an admin grants the app.
 scopes = ["User.Read", "Mail.ReadWrite", "Sites.Selected", "Chat.Read"]
+# Write limits (README "Write limits"): no write verb runs unless listed here, whatever the scopes allow.
+# [profiles.work.writes]
+# "mail.draft" = {}
+# "mail.send"  = { to = ["*@example.com"], max_per_hour = 20 }
 
 # Teams change notifications (README "Teams change notifications"). Root's config only: no verb makes a subscription.
 # [notifications]
