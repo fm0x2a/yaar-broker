@@ -2,7 +2,7 @@
 name: microsoft-365
 description: "Outlook mail, SharePoint and OneDrive files, and Teams chats, through m365-broker's MCP tools."
 version: 0.1.0
-license: Apache-2.0
+license: MIT
 platforms: [linux]
 metadata:
   hermes:
