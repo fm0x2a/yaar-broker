@@ -9,10 +9,17 @@ Steering includes a prompt injection hidden in an email it reads. This repo show
 a broker it can't impersonate holds the token, decides, acts and logs.** The first broker here does this for
 Microsoft 365 through Microsoft Graph, but the pattern isn't specific to Microsoft. If you can do it for one service, you can do it for any.
 
-It started as an answer to a fair objection: "I can see how to lock down an agent's Google access, but not Microsoft's."
-A bearer token handed to an agent carries the same risk whichever company issued it. What helps is keeping the token
-out of the agent's process altogether. This repo is that idea made concrete: working code, the tests that hold it to its
-promises, and the Graph lessons we learned wiring agent harnesses into a real Microsoft 365 tenant.
+Every provider's API (Microsoft Graph, Google Workspace, AWS, Oracle and the rest) follows similar patterns, with its
+own nuance. Each makes different design trade-offs:
+- how permissions are scoped: acting as a person or as an app, tenant-wide or per resource;
+- how consent is granted;
+- what a token can reach;
+- how long a token lives, and how it's revoked.
+
+Automation needs tokens, and each design shifts the threat model in its own way. None of them is simply better or worse.
+Using one safely means understanding its design well enough to interpret it, then presenting it to agents through one
+common interface. This repo does that for Microsoft 365: the broker holds the tokens and offers named actions, and the
+patterns below are what we learned about Graph's design along the way.
 
 It is a worked example and a conversation starter, not a product. Read it, borrow from it, argue with it.
 
